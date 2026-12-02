@@ -26,8 +26,8 @@ def main():
     if source == output or source in output.parents:
         parser.error("--output must be outside the input folder")
     output.mkdir(parents=True, exist_ok=False)
-    color_folders = {"蓝色": "blue", "绿色": "green"}
-    for color in color_folders.values():
+    color_folders = {"蓝色": "blue", "绿色": "green", "黄色": "yellow", "黑色": "black", "白色": "white"}
+    for color in ("blue", "green"):
         for category in ("images", "json"):
             (output / color / category).mkdir(parents=True)
 
@@ -41,15 +41,25 @@ def main():
                         "--source", str(detection / "rectified"), "--output", str(segments)], check=True)
         plates = read_json(segments / "batch_manifest.json")
         for plate in plates:
-            if plate["status"] != "automatic_candidate":
+            if plate["status"] not in {"automatic_candidate", "review_candidate"}:
+                if "mask_output" in plate:
+                    folder = Path(plate.pop("mask_output"))
+                    masks = output / "review" / "segmentation_diagnostics" / folder.name
+                    masks.mkdir(parents=True)
+                    for name in ("foreground_mask.png", "filtered_components.png", "candidate_boxes.png"):
+                        shutil.copy2(folder / name, masks / name)
+                    plate["mask_preview"] = masks.relative_to(output).as_posix()
                 continue
-            destination = output / color_folders[plate["plate_color"]]
+            destination = output
+            if plate["status"] == "review_candidate":
+                destination /= "review"
+            destination /= color_folders[plate["plate_color"]]
             rectified = Path(plate["source"])
             for category in ("rectified", "raw_crops"):
                 crop = detection / category / rectified.name
                 if crop.is_file():
                     crop_folder = destination / category
-                    crop_folder.mkdir(exist_ok=True)
+                    crop_folder.mkdir(parents=True, exist_ok=True)
                     crop.rename(crop_folder / crop.name)
             plate["source"] = str(destination / "rectified" / rectified.name)
             folder = Path(plate.pop("output"))
@@ -66,10 +76,12 @@ def main():
                 png = folder / row["image"]
                 image_folder = destination / "images" / label
                 json_folder = destination / "json" / label
-                image_folder.mkdir(exist_ok=True)
-                json_folder.mkdir(exist_ok=True)
+                image_folder.mkdir(parents=True, exist_ok=True)
+                json_folder.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(png, image_folder / png.name)
                 row["source_plate"] = plate["source"]
+                row["review_status"] = plate["status"]
+                row["review_reasons"] = plate["review_reasons"]
                 (json_folder / png.with_suffix(".json").name).write_text(
                     json.dumps(row, ensure_ascii=False, indent=2), encoding="utf-8"
                 )

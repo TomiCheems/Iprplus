@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-IMAGE_FOLDER = r"./CCPD2020/"
+IMAGE_FOLDER = r"C:\Users\Tugou\Desktop\plate_test_dataset_v14_english_folders\images\03_video_114_to_119_frames"
 
 
 if __name__ == "__main__":
